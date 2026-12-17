@@ -1,0 +1,11 @@
+{
+    "experiment_name": "Sharon House Price Prediction",
+    "best_run_id": "f65f4e629def4bc38a88492c9ee50837",
+    "best_mae": 3.9137598676077774,
+    "model_uri": "models:/m-b1850872f0e04236b42606ddd0e4c07d",
+    "parameters": {
+        "max_depth": "10",
+        "model_type": "RandomForestRegressor",
+        "n_estimators": "100"
+    }
+}

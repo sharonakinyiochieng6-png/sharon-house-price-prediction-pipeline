@@ -1,0 +1,101 @@
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/project/dags
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MLFLOW_ALLOW_FILE_STORE: "true"
+  volumes:
+    - .:/opt/airflow/project
+    - airflow-data:/opt/airflow/logs
+  user: "${AIRFLOW_UID:-50000}:0"
+
+services:
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "airflow" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    entrypoint: []
+    user: "${AIRFLOW_UID:-50000}:0"
+    working_dir: /opt/airflow/project
+    volumes:
+      - .:/opt/airflow/project
+    environment:
+      MLFLOW_ALLOW_FILE_STORE: "true"
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow,mlflow:5000,localhost,localhost:5001,127.0.0.1,127.0.0.1:5001"
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri file:///opt/airflow/project/mlruns --default-artifact-root file:///opt/airflow/project/mlruns
+    ports:
+      - "5001:5000"
+
+  airflow-init:
+    <<: *airflow-common
+    command: >
+      bash -c "airflow db migrate && airflow users create --username admin --password admin --firstname Sharon --lastname Admin --role Admin --email sharon@example.com || true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8081:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
+
+  fastapi:
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    entrypoint: []
+    working_dir: /opt/airflow/project
+    volumes:
+      - .:/opt/airflow/project
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_ALLOW_FILE_STORE: "true"
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8001:8000"
+    depends_on:
+      - mlflow
+
+volumes:
+  airflow-data:
+  postgres-data:
