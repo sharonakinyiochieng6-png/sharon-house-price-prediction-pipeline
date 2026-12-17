@@ -1,0 +1,15 @@
+
+FROM apache/airflow:2.10.5-python3.12
+
+USER airflow
+
+RUN pip install --no-cache-dir \
+    --upgrade "SQLAlchemy==2.0.48" \
+    pandas \
+    numpy \
+    scikit-learn \
+    mlflow \
+    fastapi \
+    "uvicorn[standard]" \
+    requests \
+    openpyxl
